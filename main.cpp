@@ -1,5 +1,5 @@
-#include "mainwindow.h"
 #include "accessdialog.h"
+#include "mainwindow.h"
 
 #include <QApplication>
 #include <QCoreApplication>
@@ -7,18 +7,20 @@
 
 int main(int argc, char *argv[])
 {
-    QApplication a(argc, argv);
+    QApplication app(argc, argv);
 
-    AccessDialog ad;
-    if(ad.exec()==QDialog::Accepted)
-    {
-        QString mainPath = QDir::cleanPath(QCoreApplication::applicationDirPath()+"/data/"+ad.toSelectedClass());
-        ad.close();
-        MainWindow w(mainPath);
-        w.setWindowOpacity(0.9);
-        w.show();
-        return a.exec();
-    }
+    AccessDialog access;
+    if (access.exec() != QDialog::Accepted)
+        return 0;
 
-    return 0;
+    const QString mainPath = QDir::cleanPath(QCoreApplication::applicationDirPath()
+                                             + QStringLiteral("/data/")
+                                             + access.toSelectedClass());
+    MainWindow window(mainPath);
+    if (!window.isValid())
+        return 1;
+
+    window.setWindowOpacity(0.9);
+    window.show();
+    return app.exec();
 }

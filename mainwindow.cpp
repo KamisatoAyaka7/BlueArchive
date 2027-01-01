@@ -1,281 +1,506 @@
 #include "mainwindow.h"
 
-#include "studentviewer.h"
-#include "subjectviewer.h"
-#include "examviewer.h"
-
-#include "studenteditor.h"
-#include "subjecteditor.h"
-#include "exameditor.h"
-
 #include "confirmbox.h"
-
+#include "editorpage.h"
+#include "scoretable.h"
+#include "trendviewer.h"
 #include "utils.h"
 
-#include <QDir>
-#include <QCoreApplication>
-#include <QToolButton>
-#include <QVBoxLayout>
-#include <QHBoxLayout>
-#include <QMessageBox>
-#include <QToolBar>
-#include <QMenu>
 #include <QAction>
-#include <QToolButton>
-#include <QTextBrowser>
+#include <QBrush>
+#include <QCloseEvent>
+#include <QFont>
+#include <QIcon>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPalette>
 #include <QShortcut>
 #include <QStatusBar>
+#include <QTextBrowser>
+#include <QToolBar>
+#include <QToolButton>
 
-#define PATH QCoreApplication::applicationDirPath()
-
-bool MainWindow::init()
+namespace
 {
-    database = new Database(path);
-    return database->readAll();
+QAction *addMenuAction(QMenu *menu, QWidget *owner, const QString &text,
+                       const QString &iconName, const QString &objectName)
+{
+    auto *action = new QAction(loadIcon(iconName), text, owner);
+    action->setObjectName(objectName);
+    menu->addAction(action);
+    return action;
 }
 
-void MainWindow::saveData()
+void addMenuButton(QToolBar *toolbar, QWidget *owner, const QString &text,
+                   const QString &iconName, QMenu *menu)
 {
-    if(database->writeAll())
-    {
-        statusBar()->showMessage("Saved successfully",2000);
+    auto *button = new QToolButton(owner);
+    button->setText(text);
+    button->setIcon(loadIcon(iconName));
+    button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    button->setPopupMode(QToolButton::InstantPopup);
+    button->setMenu(menu);
+    toolbar->addWidget(button);
+}
+}
+
+MainWindow::MainWindow(const QString &dataPath, QWidget *parent)
+    : QMainWindow(parent)
+    , m_database(dataPath)
+{
+    m_background.load(appDataFilePath(QStringLiteral("bg.png")));
+
+    QString error;
+    QStringList warnings;
+    if (!m_database.readAll(&error, &warnings)) {
+        const QString detail = error.isEmpty() ? tr("Could not init")
+                                               : tr("Could not init:\n%1").arg(error);
+        QMessageBox::warning(this, tr("Error"), detail);
+        return;
     }
+
+    m_valid = true;
+    setWindowIcon(QIcon(QStringLiteral(":/logo.ico")));
+    setFont(QFont(QStringLiteral("Monospace"), 12, 1));
+    createMenuToolBar();
+    createStatusBar();
+    bindShortCuts();
+    resize(800, 450);
+
+    if (!warnings.isEmpty())
+        showLoadWarnings(warnings);
 }
 
-void MainWindow::readData()
-{
-    database->readAll();
-}
-
-template<typename viewerType>
-void MainWindow::showWidget()
-{
-    if(centralWidget()!=nullptr)
-        centralWidget()->close();
-    viewerType *viewer = new viewerType(database,this);
-    viewer->setContentsMargins(0, 0, 0, 0);
-    setCentralWidget(viewer);
-    viewer->show();
-}
-
-void MainWindow::showStudentViewer()
-{
-    showWidget<StudentViewer>();
-}
-
-void MainWindow::showSubjectViewer()
-{
-    showWidget<SubjectViewer>();
-}
-
-void MainWindow::showExamViewer()
-{
-    showWidget<ExamViewer>();
-}
-
-void MainWindow::showStudentEditor()
-{
-    showWidget<StudentEditor>();
-}
-
-void MainWindow::showExamEditor()
-{
-    showWidget<ExamEditor>();
-}
-
-void MainWindow::showSubjectEditor()
-{
-    showWidget<SubjectEditor>();
-}
-
-void MainWindow::deleteStudent()
-{
-    ConfirmBox *box = new ConfirmBox("Enter student's id");
-    if(box->exec()==QDialog::Accepted)
-        database->deleteStudent(box->toConfirmInfo());
-    box->deleteLater();
-}
-
-void MainWindow::deleteExam()
-{
-    ConfirmBox *box = new ConfirmBox("Enter Exam name");
-    if(box->exec()==QDialog::Accepted)
-        database->deleteExam(box->toConfirmInfo());
-    box->deleteLater();
-}
-
-void MainWindow::deleteSubject()
-{
-    ConfirmBox *box = new ConfirmBox("Enter Subject name");
-    if(box->exec()==QDialog::Accepted)
-        database->deleteSubject(box->toConfirmInfo());
-    box->deleteLater();
-}
-
-void MainWindow::showAboutText()
-{
-    QTextBrowser *broswer = new QTextBrowser(this);
-    if(centralWidget()!=nullptr)
-        centralWidget()->close();
-    broswer->setText(getFileText(QDir::cleanPath(PATH+"/data/about.txt")));
-    setCentralWidget(broswer);
-    broswer->show();
-}
-
-void MainWindow::showHelpText()
-{
-    QTextBrowser *broswer = new QTextBrowser(this);
-    if(centralWidget()!=nullptr)
-        centralWidget()->close();
-    broswer->setText(getFileText(QDir::cleanPath(PATH+"/data/help.txt")));
-    setCentralWidget(broswer);
-}
+MainWindow::~MainWindow() = default;
 
 void MainWindow::createMenuToolBar()
 {
-    toolbar = addToolBar("Menu");
+    QToolBar *toolbar = addToolBar(QStringLiteral("Menu"));
+    toolbar->setObjectName(QStringLiteral("mainToolBar"));
     toolbar->setMovable(false);
+    toolbar->setIconSize(QSize(22, 22));
 
+    // File ---------------------------------------------------------------
     {
-        QMenu *fileMenu = new QMenu("file",this);
+        QMenu *fileMenu = new QMenu(QStringLiteral("file"), this);
 
-        QAction *readAction = fileMenu->addAction("Read");
-        connect(readAction,&QAction::triggered,this,&MainWindow::readData);
+        QAction *readAction = addMenuAction(fileMenu, this, tr("Read"),
+                                            QStringLiteral("read"),
+                                            QStringLiteral("actionRead"));
+        connect(readAction, &QAction::triggered, this, &MainWindow::readData);
 
-        QAction *saveAction = fileMenu->addAction("Save");
-        connect(saveAction,&QAction::triggered,this,&MainWindow::saveData);
+        QAction *saveAction = addMenuAction(fileMenu, this, tr("Save"),
+                                            QStringLiteral("save"),
+                                            QStringLiteral("actionSave"));
+        connect(saveAction, &QAction::triggered, this, [this]() { saveData(); });
 
         fileMenu->addSeparator();
-        QAction *exitAction = fileMenu->addAction("Exit");
-        connect(exitAction,&QAction::triggered,this,[=](){
-            saveData();
-            close();
-        });
+        QAction *exitAction = addMenuAction(fileMenu, this, tr("Exit"),
+                                            QStringLiteral("exit"),
+                                            QStringLiteral("actionExit"));
+        connect(exitAction, &QAction::triggered, this, [this]() { close(); });
 
-        QToolButton *fileBtn = new QToolButton(this);
-        fileBtn->setMenu(fileMenu);
-        fileBtn->setPopupMode(QToolButton::InstantPopup);
-        fileBtn->setText("File");
-        toolbar->addWidget(fileBtn);
+        addMenuButton(toolbar, this, tr("File"), QStringLiteral("file"), fileMenu);
     }
 
+    // View ---------------------------------------------------------------
     {
-        QMenu *viewMenu = new QMenu("view",this);
+        QMenu *viewMenu = new QMenu(QStringLiteral("view"), this);
 
-        QAction *viewStu = viewMenu->addAction("ViewStudents");
-        connect(viewStu,&QAction::triggered,this,&MainWindow::showStudentViewer);
+        QAction *viewStudents = addMenuAction(viewMenu, this, tr("ViewStudents"),
+                                              QStringLiteral("view_students"),
+                                              QStringLiteral("actionViewStudents"));
+        connect(viewStudents, &QAction::triggered, this,
+                [this]() { openPage(Page::Students); });
 
-        QAction *viewExam = viewMenu->addAction("ViewExams");
-        connect(viewExam,&QAction::triggered,this,&MainWindow::showExamViewer);
+        QAction *viewExams = addMenuAction(viewMenu, this, tr("ViewExams"),
+                                           QStringLiteral("view_exams"),
+                                           QStringLiteral("actionViewExams"));
+        connect(viewExams, &QAction::triggered, this,
+                [this]() { openPage(Page::Exams); });
 
-        QAction *viewSub = viewMenu->addAction("ViewSubjects");
-        connect(viewSub,&QAction::triggered,this,&MainWindow::showSubjectViewer);
+        QAction *viewSubjects = addMenuAction(viewMenu, this, tr("ViewSubjects"),
+                                              QStringLiteral("view_subjects"),
+                                              QStringLiteral("actionViewSubjects"));
+        connect(viewSubjects, &QAction::triggered, this,
+                [this]() { openPage(Page::Subjects); });
+
+        QAction *viewTrends = addMenuAction(viewMenu, this, tr("ViewTrends"),
+                                            QStringLiteral("trends"),
+                                            QStringLiteral("actionViewTrends"));
+        connect(viewTrends, &QAction::triggered, this, [this]() { openTrends(); });
 
         viewMenu->addSeparator();
-        QAction *closeAll = viewMenu->addAction("CloseAll");
-        connect(closeAll,&QAction::triggered,this,[=](){
-            if(centralWidget()!=nullptr)
-                centralWidget()->close();
+        QAction *closeAll = addMenuAction(viewMenu, this, tr("CloseAll"),
+                                          QStringLiteral("close"),
+                                          QStringLiteral("actionCloseAll"));
+        connect(closeAll, &QAction::triggered, this, [this]() {
+            m_page = Page::None;
+            setPage(nullptr);
         });
 
-        QToolButton *viewBtn = new QToolButton(this);
-        viewBtn->setMenu(viewMenu);
-        viewBtn->setPopupMode(QToolButton::InstantPopup);
-        viewBtn->setText("View");
-        toolbar->addWidget(viewBtn);
+        addMenuButton(toolbar, this, tr("View"), QStringLiteral("view"), viewMenu);
     }
 
+    // Edit ---------------------------------------------------------------
     {
-        QMenu *editMenu = new QMenu("edit",this);
+        QMenu *editMenu = new QMenu(QStringLiteral("edit"), this);
 
-        QAction *stuAddAction = editMenu->addAction("AddStudent");
-        connect(stuAddAction,&QAction::triggered,this,&MainWindow::showStudentEditor);
-        QAction *stuDelAction = editMenu->addAction("DeleteStudent");
-        connect(stuDelAction,&QAction::triggered,this,&MainWindow::deleteStudent);
+        QAction *addStudentAction = addMenuAction(editMenu, this, tr("AddStudent"),
+                                                  QStringLiteral("add_student"),
+                                                  QStringLiteral("actionAddStudent"));
+        connect(addStudentAction, &QAction::triggered, this,
+                [this]() { openPage(Page::AddStudent); });
+
+        QAction *deleteStudentAction = addMenuAction(editMenu, this, tr("DeleteStudent"),
+                                                     QStringLiteral("delete_student"),
+                                                     QStringLiteral("actionDeleteStudent"));
+        connect(deleteStudentAction, &QAction::triggered, this,
+                &MainWindow::deleteStudent);
         editMenu->addSeparator();
 
-        QAction *examAddAction = editMenu->addAction("AddExam");
-        connect(examAddAction,&QAction::triggered,this,&MainWindow::showExamEditor);
-        QAction *examDelAction = editMenu->addAction("DeleteExam");
-        connect(examDelAction,&QAction::triggered,this,&MainWindow::deleteExam);
+        QAction *addExamAction = addMenuAction(editMenu, this, tr("AddExam"),
+                                               QStringLiteral("add_exam"),
+                                               QStringLiteral("actionAddExam"));
+        connect(addExamAction, &QAction::triggered, this,
+                [this]() { openPage(Page::AddExam); });
+
+        QAction *deleteExamAction = addMenuAction(editMenu, this, tr("DeleteExam"),
+                                                  QStringLiteral("delete_exam"),
+                                                  QStringLiteral("actionDeleteExam"));
+        connect(deleteExamAction, &QAction::triggered, this, &MainWindow::deleteExam);
         editMenu->addSeparator();
 
-        QAction *subAddAction = editMenu->addAction("AddSubject");
-        connect(subAddAction,&QAction::triggered,this,&MainWindow::showSubjectEditor);
-        QAction *subDelAction = editMenu->addAction("DeleteSubject");
-        connect(subDelAction,&QAction::triggered,this,&MainWindow::deleteSubject);
+        QAction *addSubjectAction = addMenuAction(editMenu, this, tr("AddSubject"),
+                                                  QStringLiteral("add_subject"),
+                                                  QStringLiteral("actionAddSubject"));
+        connect(addSubjectAction, &QAction::triggered, this,
+                [this]() { openPage(Page::AddSubject); });
 
-        QToolButton *editBtn = new QToolButton(this);
-        editBtn->setMenu(editMenu);
-        editBtn->setPopupMode(QToolButton::InstantPopup);
-        editBtn->setText("Edit");
-        toolbar->addWidget(editBtn);
+        QAction *deleteSubjectAction = addMenuAction(editMenu, this, tr("DeleteSubject"),
+                                                     QStringLiteral("delete_subject"),
+                                                     QStringLiteral("actionDeleteSubject"));
+        connect(deleteSubjectAction, &QAction::triggered, this,
+                &MainWindow::deleteSubject);
+
+        addMenuButton(toolbar, this, tr("Edit"), QStringLiteral("edit"), editMenu);
     }
 
+    // About --------------------------------------------------------------
     {
-        QMenu *aboutMenu = new QMenu("about",this);
+        QMenu *aboutMenu = new QMenu(QStringLiteral("about"), this);
 
-        QAction *aboutAction = aboutMenu->addAction("About");
-        connect(aboutAction,&QAction::triggered,this,&MainWindow::showAboutText);
+        QAction *aboutAction = addMenuAction(aboutMenu, this, tr("About"),
+                                             QStringLiteral("about"),
+                                             QStringLiteral("actionAbout"));
+        connect(aboutAction, &QAction::triggered, this,
+                [this]() { openPage(Page::About); });
 
-        QAction *helpAction = aboutMenu->addAction("Help");
-        connect(helpAction,&QAction::triggered,this,&MainWindow::showHelpText);
+        QAction *helpAction = addMenuAction(aboutMenu, this, tr("Help"),
+                                            QStringLiteral("help"),
+                                            QStringLiteral("actionHelp"));
+        connect(helpAction, &QAction::triggered, this,
+                [this]() { openPage(Page::Help); });
 
-        QToolButton *aboutBtn = new QToolButton(this);
-        aboutBtn->setMenu(aboutMenu);
-        aboutBtn->setText("About");
-        aboutBtn->setPopupMode(QToolButton::InstantPopup);
-        toolbar->addWidget(aboutBtn);
+        addMenuButton(toolbar, this, tr("About"), QStringLiteral("about"), aboutMenu);
     }
+
+    // Direct shortcut to the new trend view.
+    toolbar->addSeparator();
+    auto *trendButton = new QToolButton(this);
+    trendButton->setObjectName(QStringLiteral("trendButton"));
+    trendButton->setText(tr("Trends"));
+    trendButton->setIcon(loadIcon(QStringLiteral("trends")));
+    trendButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    trendButton->setToolTip(tr("View score and rank changes"));
+    connect(trendButton, &QToolButton::clicked, this, [this]() { openTrends(); });
+    toolbar->addWidget(trendButton);
+}
+
+void MainWindow::createStatusBar()
+{
+    statusBar()->showMessage(tr("Ready"), 2000);
+    statusBar()->setSizeGripEnabled(false);
+}
+
+void MainWindow::bindShortCuts()
+{
+    auto *saveShortCut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+s")), this);
+    connect(saveShortCut, &QShortcut::activated, this, [this]() { saveData(); });
+
+    auto *readShortCut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+r")), this);
+    connect(readShortCut, &QShortcut::activated, this, &MainWindow::readData);
+
+    auto *helpShortCut = new QShortcut(QKeySequence(QStringLiteral("F1")), this);
+    connect(helpShortCut, &QShortcut::activated, this,
+            [this]() { openPage(Page::Help); });
+}
+
+void MainWindow::applyBackground()
+{
+    if (m_background.isNull())
+        return;
+    QPalette palette = this->palette();
+    palette.setBrush(QPalette::Window,
+                     QBrush(m_background.scaled(this->size(), Qt::IgnoreAspectRatio,
+                                               Qt::SmoothTransformation)));
+    setPalette(palette);
 }
 
 void MainWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
-
-    QPixmap pixmap(PATH+"/data/bg.png");
-    QPalette palette = this->palette();
-    palette.setBrush(QPalette::Window,
-                     QBrush(pixmap.scaled(this->size(),
-                                          Qt::IgnoreAspectRatio,
-                                          Qt::SmoothTransformation)));
-    this->setPalette(palette);
+    applyBackground();
 }
 
-void MainWindow::bindShortCuts()
+void MainWindow::closeEvent(QCloseEvent *event)
 {
-    QShortcut *saveShortCut = new QShortcut(QKeySequence("Ctrl+s"),this);
-    connect(saveShortCut,&QShortcut::activated,this,&MainWindow::saveData);
-
-    QShortcut *readShortCut = new QShortcut(QKeySequence("Ctrl+r"),this);
-    connect(readShortCut,&QShortcut::activated,this,&MainWindow::readData);
-
-    QShortcut *helpShortCut = new QShortcut(QKeySequence("F1"),this);
-    connect(helpShortCut,&QShortcut::activated,this,&MainWindow::showHelpText);
-}
-
-void MainWindow::createStatusBar()
-{
-    statusBar()->showMessage(tr("Ready"),2000);
-    statusBar()->setSizeGripEnabled(false);
-}
-
-MainWindow::MainWindow(QString setPath,QWidget *parent)
-    : QMainWindow(parent)
-{
-    path = setPath;
-    if(!init())
-    {
-        QMessageBox::warning(this, tr("Error"), tr("Could not init"));
-        close();
+    if (!m_valid) {
+        QMainWindow::closeEvent(event);
+        return;
     }
-    createMenuToolBar();
-    createStatusBar();
-    bindShortCuts();
 
-    setWindowIcon(QIcon("://logo.ico"));
-    setFont(QFont("Monospace",12,1));
-    resize(800,450);
+    QString error;
+    if (!m_database.writeAll(&error)) {
+        const QMessageBox::StandardButton answer = QMessageBox::question(
+            this, tr("Error"),
+            tr("Could not save data:\n%1\n\nClose anyway?").arg(error),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (answer != QMessageBox::Yes) {
+            event->ignore();
+            return;
+        }
+    }
+    QMainWindow::closeEvent(event);
 }
 
-MainWindow::~MainWindow() {}
+bool MainWindow::saveData()
+{
+    QString error;
+    if (!m_database.writeAll(&error)) {
+        QMessageBox::warning(this, tr("Error"),
+                             tr("Could not save data:\n%1").arg(error));
+        statusBar()->showMessage(tr("Save failed"), 3000);
+        return false;
+    }
+    statusBar()->showMessage(tr("Saved successfully"), 2000);
+    return true;
+}
+
+void MainWindow::readData()
+{
+    if (m_database.isDirty()) {
+        const QMessageBox::StandardButton answer = QMessageBox::question(
+            this, tr("Reload"), tr("Reload from disk and discard unsaved changes?"),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (answer != QMessageBox::Yes)
+            return;
+    }
+
+    QString error;
+    QStringList warnings;
+    if (!m_database.readAll(&error, &warnings)) {
+        QMessageBox::warning(this, tr("Error"),
+                             tr("Could not load data:\n%1").arg(error));
+        return;
+    }
+    statusBar()->showMessage(tr("Loaded successfully"), 2000);
+    refreshCurrentPage();
+    if (!warnings.isEmpty())
+        showLoadWarnings(warnings);
+}
+
+void MainWindow::showLoadWarnings(const QStringList &warnings)
+{
+    if (warnings.isEmpty())
+        return;
+
+    const int limit = 12;
+    const QStringList shown = warnings.mid(0, limit);
+    QString text = tr("Some legacy data was repaired while loading:\n\n%1")
+                       .arg(shown.join(QLatin1Char('\n')));
+    if (warnings.size() > shown.size()) {
+        text += tr("\n... and %1 more").arg(warnings.size() - shown.size());
+    }
+    text += tr("\n\nThe repaired data is kept in memory and will be written when you "
+               "save or close the window.");
+    QMessageBox::information(this, tr("Data repaired"), text);
+}
+
+void MainWindow::setPage(QWidget *page)
+{
+    if (QWidget *previous = takeCentralWidget())
+        previous->deleteLater();
+    if (page != nullptr) {
+        setCentralWidget(page);
+        page->show();
+    }
+}
+
+void MainWindow::openPage(Page page)
+{
+    m_page = page;
+    switch (page) {
+    case Page::None:
+        setPage(nullptr);
+        break;
+    case Page::Students: {
+        auto *viewer = new ScoreViewer(m_database, Perspective::ByStudent, this);
+        connect(viewer, &ScoreViewer::trendRequested, this,
+                [this](const QString &id, int subjectIndex) {
+                    openTrendsFor(id, subjectIndex);
+                });
+        setPage(viewer);
+        break;
+    }
+    case Page::Subjects: {
+        auto *viewer = new ScoreViewer(m_database, Perspective::BySubject, this);
+        connect(viewer, &ScoreViewer::trendRequested, this,
+                [this](const QString &id, int subjectIndex) {
+                    openTrendsFor(id, subjectIndex);
+                });
+        setPage(viewer);
+        break;
+    }
+    case Page::Exams: {
+        auto *viewer = new ScoreViewer(m_database, Perspective::ByExam, this);
+        connect(viewer, &ScoreViewer::trendRequested, this,
+                [this](const QString &id, int subjectIndex) {
+                    openTrendsFor(id, subjectIndex);
+                });
+        setPage(viewer);
+        break;
+    }
+    case Page::AddStudent:
+    case Page::AddExam:
+    case Page::AddSubject: {
+        EditorKind kind = EditorKind::AddStudent;
+        if (page == Page::AddExam)
+            kind = EditorKind::AddExam;
+        else if (page == Page::AddSubject)
+            kind = EditorKind::AddSubject;
+        auto *editor = new EditorPage(m_database, kind, this);
+        connect(editor, &EditorPage::statusMessage, this, [this](const QString &message) {
+            statusBar()->showMessage(message, 2000);
+        });
+        setPage(editor);
+        break;
+    }
+    case Page::Trend: {
+        int subjectIndex = -1;
+        if (!m_trendSubjectName.isEmpty()) {
+            const int found = m_database.subjects().indexOf(m_trendSubjectName);
+            if (found >= 0)
+                subjectIndex = found;
+            else
+                m_trendSubjectName.clear();
+        }
+        auto *viewer = new TrendViewer(m_database, m_trendStudentId, subjectIndex, this);
+        m_trendStudentId = viewer->selectedStudentId();
+        m_trendSubjectName = viewer->selectedSubjectName();
+        connect(viewer, &TrendViewer::selectionChanged, this,
+                [this](const QString &studentId, const QString &subjectName) {
+                    m_trendStudentId = studentId;
+                    m_trendSubjectName = subjectName;
+                });
+        setPage(viewer);
+        break;
+    }
+    case Page::About: {
+        auto *browser = new QTextBrowser(this);
+        browser->setObjectName(QStringLiteral("aboutBrowser"));
+        browser->setText(readTextFile(appDataFilePath(QStringLiteral("about.txt"))));
+        setPage(browser);
+        break;
+    }
+    case Page::Help: {
+        auto *browser = new QTextBrowser(this);
+        browser->setObjectName(QStringLiteral("helpBrowser"));
+        browser->setText(readTextFile(appDataFilePath(QStringLiteral("help.txt"))));
+        setPage(browser);
+        break;
+    }
+    }
+}
+
+void MainWindow::refreshCurrentPage()
+{
+    if (m_page == Page::None || m_page == Page::About || m_page == Page::Help)
+        return;
+    openPage(m_page);
+}
+
+void MainWindow::openTrends()
+{
+    openPage(Page::Trend);
+}
+
+void MainWindow::openTrendsFor(const QString &studentId, int subjectIndex)
+{
+    m_trendStudentId = studentId;
+    m_trendSubjectName =
+        (subjectIndex >= 0 && subjectIndex < m_database.subjects().count())
+            ? m_database.subjects().at(subjectIndex)
+            : QString();
+    openPage(Page::Trend);
+}
+
+void MainWindow::deleteStudent()
+{
+    ConfirmBox box(tr("Enter student's id"), this);
+    if (box.exec() != QDialog::Accepted)
+        return;
+
+    const QString id = box.toConfirmInfo().trimmed();
+    if (id.isEmpty()) {
+        QMessageBox::warning(this, tr("Error"), tr("Student's id can't be empty"));
+        return;
+    }
+    if (!m_database.deleteStudent(id)) {
+        QMessageBox::warning(this, tr("Error"),
+                             tr("No student with id \"%1\"").arg(id));
+        return;
+    }
+    statusBar()->showMessage(tr("Student deleted"), 2000);
+    refreshCurrentPage();
+}
+
+void MainWindow::deleteExam()
+{
+    ConfirmBox box(tr("Enter Exam name"), this);
+    if (box.exec() != QDialog::Accepted)
+        return;
+
+    const QString name = box.toConfirmInfo().trimmed();
+    if (name.isEmpty()) {
+        QMessageBox::warning(this, tr("Error"), tr("Exam name can't be empty"));
+        return;
+    }
+    if (!m_database.deleteExam(name)) {
+        QMessageBox::warning(this, tr("Error"),
+                             tr("No exam with name \"%1\"").arg(name));
+        return;
+    }
+    statusBar()->showMessage(tr("Exam deleted"), 2000);
+    refreshCurrentPage();
+}
+
+void MainWindow::deleteSubject()
+{
+    ConfirmBox box(tr("Enter Subject name"), this);
+    if (box.exec() != QDialog::Accepted)
+        return;
+
+    const QString name = box.toConfirmInfo().trimmed();
+    if (name.isEmpty()) {
+        QMessageBox::warning(this, tr("Error"), tr("Subject name can't be empty"));
+        return;
+    }
+    if (!m_database.deleteSubject(name)) {
+        QMessageBox::warning(this, tr("Error"),
+                             tr("No subject with name \"%1\"").arg(name));
+        return;
+    }
+    statusBar()->showMessage(tr("Subject deleted"), 2000);
+    refreshCurrentPage();
+}
