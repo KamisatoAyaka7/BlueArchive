@@ -1,5 +1,31 @@
 <RCC>
     <qresource prefix="/">
         <file>logo.ico</file>
+        <file>icons/file.svg</file>
+        <file>icons/view.svg</file>
+        <file>icons/edit.svg</file>
+        <file>icons/about.svg</file>
+        <file>icons/trends.svg</file>
+        <file>icons/read.svg</file>
+        <file>icons/save.svg</file>
+        <file>icons/exit.svg</file>
+        <file>icons/close.svg</file>
+        <file>icons/view_students.svg</file>
+        <file>icons/view_exams.svg</file>
+        <file>icons/view_subjects.svg</file>
+        <file>icons/add_student.svg</file>
+        <file>icons/delete_student.svg</file>
+        <file>icons/add_exam.svg</file>
+        <file>icons/delete_exam.svg</file>
+        <file>icons/add_subject.svg</file>
+        <file>icons/delete_subject.svg</file>
+        <file>icons/help.svg</file>
+        <file>icons/login.svg</file>
+        <file>icons/create.svg</file>
+        <file>icons/confirm.svg</file>
+        <file>icons/student.svg</file>
+        <file>icons/subject.svg</file>
+        <file>icons/score.svg</file>
+        <file>icons/rank.svg</file>
     </qresource>
 </RCC>

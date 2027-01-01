@@ -1,4 +1,4 @@
-QT       += core gui
+QT       += core gui svg
 
 greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 
@@ -12,29 +12,27 @@ SOURCES += \
     accessdialog.cpp \
     confirmbox.cpp \
     database.cpp \
-    exameditor.cpp \
-    examviewer.cpp \
+    editorpage.cpp \
     main.cpp \
     mainwindow.cpp \
+    scoretable.cpp \
     student.cpp \
-    studenteditor.cpp \
-    studentviewer.cpp \
-    subjecteditor.cpp \
-    subjectviewer.cpp\
+    trendchart.cpp \
+    trenddata.cpp \
+    trendviewer.cpp \
     utils.cpp
 
 HEADERS += \
     accessdialog.h \
     confirmbox.h \
     database.h \
-    exameditor.h \
-    examviewer.h \
+    editorpage.h \
     mainwindow.h \
+    scoretable.h \
     student.h \
-    studenteditor.h \
-    studentviewer.h \
-    subjecteditor.h \
-    subjectviewer.h \
+    trendchart.h \
+    trenddata.h \
+    trendviewer.h \
     utils.h
 
 # Default rules for deployment.
@@ -44,7 +42,7 @@ else: unix:!android: target.path = /opt/$${TARGET}/bin
 
 RC_FILE = logo.rc
 
-VERSION = 0.2026.2.12
+VERSION = 0.2026.2.14
 QMAKE_TARGET_COMPANY = szy
 QMAKE_TARGET_DESCRIPTION = StudentExamManagementSystem
 QMAKE_TARGET_COPYRIGHT = Copyright(C) 2025

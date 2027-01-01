@@ -1,25 +1,32 @@
 #include "confirmbox.h"
 
-ConfirmBox::ConfirmBox(QString what,QWidget *parent)
-{
-    setParent(parent);
-    setWindowTitle("Confirm");
+#include "utils.h"
 
-    QHBoxLayout *layout = new QHBoxLayout(this);
-    setLayout(layout);
+#include <QHBoxLayout>
+#include <QLineEdit>
+#include <QToolButton>
+
+ConfirmBox::ConfirmBox(const QString &what, QWidget *parent)
+    : QDialog(parent)
+{
+    setWindowTitle(tr("Confirm"));
+
+    auto *layout = new QHBoxLayout(this);
 
     edit = new QLineEdit(this);
     edit->setPlaceholderText(what);
     layout->addWidget(edit);
-    connect(edit,&QLineEdit::returnPressed,this,&QDialog::accept);
+    connect(edit, &QLineEdit::returnPressed, this, &QDialog::accept);
 
     btn = new QToolButton(this);
-    btn->setText("Confirm");
+    btn->setText(tr("Confirm"));
+    btn->setIcon(loadIcon(QStringLiteral("confirm")));
+    btn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     layout->addWidget(btn);
-    connect(btn,&QToolButton::clicked,this,&QDialog::accept);
+    connect(btn, &QToolButton::clicked, this, &QDialog::accept);
 }
 
-QString ConfirmBox::toConfirmInfo()
+QString ConfirmBox::toConfirmInfo() const
 {
     return edit->text();
 }

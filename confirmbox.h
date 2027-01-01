@@ -1,24 +1,23 @@
 #ifndef CONFIRMBOX_H
 #define CONFIRMBOX_H
 
-#include<QHBoxLayout>
-#include<QVBoxLayout>
-#include<QLineEdit>
-#include<QToolButton>
+#include <QDialog>
 
-#include <qdialog.h>
+class QLineEdit;
+class QToolButton;
 
 class ConfirmBox : public QDialog
 {
     Q_OBJECT
-public:
-    ConfirmBox(QString what,QWidget *parent = nullptr);
 
-    QString toConfirmInfo();
+public:
+    explicit ConfirmBox(const QString &what, QWidget *parent = nullptr);
+
+    QString toConfirmInfo() const;
 
 private:
-    QLineEdit *edit;
-    QToolButton *btn;
+    QLineEdit *edit = nullptr;
+    QToolButton *btn = nullptr;
 };
 
 #endif // CONFIRMBOX_H

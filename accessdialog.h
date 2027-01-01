@@ -1,28 +1,31 @@
 #ifndef ACCESSDIALOG_H
 #define ACCESSDIALOG_H
 
-#include "QDialog"
-#include "QComboBox"
-#include "QLineEdit"
-#include "QToolButton"
+#include <QDialog>
+#include <QStringList>
+
+class QComboBox;
+class QLineEdit;
+class QToolButton;
 
 class AccessDialog : public QDialog
 {
     Q_OBJECT
-public:
-    AccessDialog(QWidget *parent = nullptr);
 
-    QStringList getClasses();
-    QString toSelectedClass();
+public:
+    explicit AccessDialog(QWidget *parent = nullptr);
+
+    QStringList getClasses() const;
+    QString toSelectedClass() const;
 
 private:
     void onSelectBtnClicked();
+    void createNewClass(const QString &name);
 
-    QComboBox *classBox;
-    QToolButton *selectBtn,*createBtn;
-    QLineEdit *createEdit;
-
-    void createNewClass(QString name);
+    QComboBox *classBox = nullptr;
+    QToolButton *selectBtn = nullptr;
+    QToolButton *createBtn = nullptr;
+    QLineEdit *createEdit = nullptr;
 };
 
 #endif // ACCESSDIALOG_H

@@ -1,146 +1,63 @@
 #include "utils.h"
 
-QTableWidgetItem *createAnItem(Student *stu,int subIndex,int examIndex)
+#include "student.h"
+
+#include <QBrush>
+#include <QColor>
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QTableWidget>
+#include <QTableWidgetItem>
+
+QIcon loadIcon(const QString &name)
 {
-    QTableWidgetItem *item = new QTableWidgetItem();
-    Subject *subject = &stu->exams[examIndex].subjects[subIndex];
-    item->setText(sub2Text(subject));
-    setItemColor(item,subject);
-    return item;
+    return QIcon(QStringLiteral(":/icons/%1.svg").arg(name));
 }
 
-QTableWidgetItem *createAnItem(Subject *subject)
+void applyScoreColor(QTableWidgetItem *item, const Subject &subject)
 {
-    QTableWidgetItem *item = new QTableWidgetItem();
-    item->setText(sub2Text(subject));
-    setItemColor(item,subject);
-    return item;
-}
-
-//abondoned
-bool checkText2Sub(QString text)
-{
-    QStringList list = text.split(",");
-    if(list.count()!=2)
-        return false;
-    QStringList list1 = list[0].split("/"),
-        list2 = list[1].split("/");
-    if(list1.count()!=2||list2.count()!=2)
-        return false;
-    return true;
-}
-
-Subject text2Sub(QString text,bool *ok)
-{
-    Subject newSub;
-    bool ok1=false,ok2=true,ok3=true,ok4=true,ok5=true;
-    QStringList list0 = text.split(",");
-    if(list0.count()==2)
-    {
-        QStringList list1 = list0[0].split("/"),list2 = list0[1].split("/");
-        if(list1.count()==1&&list2.count()==1)
-        {
-            newSub.setRealScore(text.split(",")[0].toDouble(&ok2));
-            newSub.setGoalScore(0);
-            newSub.realRank = text.split(",")[1].toInt(&ok4);
-            newSub.goalRank = 0;
-            ok1=true;
-        }
-        else if(list1.count()==2&&list2.count()==2)
-        {
-            newSub.setRealScore(text.split(",")[0].split("/")[0].toDouble(&ok2));
-            newSub.setGoalScore(text.split(",")[0].split("/")[1].toDouble(&ok3));
-            newSub.realRank = text.split(",")[1].split("/")[0].toInt(&ok4);
-            newSub.goalRank = text.split(",")[1].split("/")[1].toInt(&ok5);
-            ok1=true;
-        }
-    }
-    *ok = ok1&&ok2&&ok3&&ok4&&ok5;
-    return newSub;
-}
-
-QString sub2Text(Subject *subject)
-{
-    if(subject->goalRank==0||subject->goalScore==0)
-    {
-        return QString::number(subject->toRealScore())+","+
-               QString::number(subject->realRank);
-    }
-    else
-    {
-        return QString::number(subject->toRealScore())+"/"+
-                QString::number(subject->toGoalScore())+","+
-                QString::number(subject->realRank)+"/"+
-                QString::number(subject->goalRank);
-    }
-}
-
-namespace colors
-{
-    QBrush SSR = QBrush(QColor(200,200,255));
-    QBrush SR = QBrush(QColor(255,255,170));
-    QBrush R = QBrush(QColor(170,255,255));
-    QBrush none = QBrush(QColor(255,255,255));
-}
-
-void setItemColor(QTableWidgetItem *item,Subject *sub)
-{
-    if(sub->goalRank==0||sub->goalScore==0)
+    if (item == nullptr)
         return;
-    item->setBackground(colors::none);
-    if(sub->goalRank<sub->realRank)
-    {
-        item->setBackground(colors::SR);
-        if(sub->goalScore>sub->realScore)
-        {
-            item->setBackground(colors::SSR);
-        }
-    }
-    else if(sub->goalScore>sub->realScore)
-    {
-        item->setBackground(colors::R);
+
+    // Kept from the original interface: SSR, SR and R marks are the pastel
+    // reminders that a target exists and was missed.
+    static const QBrush ssr(QColor(200, 200, 255));
+    static const QBrush sr(QColor(255, 255, 170));
+    static const QBrush r(QColor(170, 255, 255));
+    static const QBrush none(QColor(255, 255, 255));
+
+    item->setBackground(none);
+    if (!subject.hasGoal())
+        return;
+
+    if (subject.goalRank() < subject.realRank()) {
+        item->setBackground(sr);
+        if (subject.goalScore() > subject.realScore())
+            item->setBackground(ssr);
+    } else if (subject.goalScore() > subject.realScore()) {
+        item->setBackground(r);
     }
 }
 
-QStringList getStudentNames(Database *db)
+void createBlankTableItems(QTableWidget *table)
 {
-    QStringList names;
-    for(unsigned int i=0;i<db->students.size();i++)
-    {
-        names<<db->students[i].name;
+    for (int row = 0; row < table->rowCount(); ++row) {
+        for (int column = 0; column < table->columnCount(); ++column)
+            table->setItem(row, column, new QTableWidgetItem());
     }
-    return names;
 }
 
-QString getFileText(QString path)
+QString readTextFile(const QString &filePath)
 {
-    QFile file(path);
-    if(!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return "";
-    QString str = QString::fromUtf8(file.readAll());
-    file.close();
-    return str;
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return QString();
+    return QString::fromUtf8(file.readAll());
 }
 
-void setTableColor(QTableWidget *table)
+QString appDataFilePath(const QString &relativePath)
 {
-    for(int i1=0;i1<table->rowCount();i1++)
-    {
-        for(int i2=0;i2<table->columnCount();i2++)
-        {
-            table->item(i1,i2)->setBackground(QBrush(QColor(255,255,233)));
-        }
-    }
-    table->setAlternatingRowColors(true);
-}
-
-void createTableItems(QTableWidget *table)
-{
-    for(int i1=0;i1<table->rowCount();i1++)
-    {
-        for(int i2=0;i2<table->columnCount();i2++)
-        {
-            table->setItem(i1,i2,new QTableWidgetItem());
-        }
-    }
+    return QDir::cleanPath(QCoreApplication::applicationDirPath()
+                           + QStringLiteral("/data/") + relativePath);
 }
